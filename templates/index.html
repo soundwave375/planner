@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Планировщик производства</title>
+    <link href="https://unpkg.com/vis-timeline@latest/styles/vis-timeline-graph2d.min.css" rel="stylesheet" type="text/css" />
+    <script type="text/javascript" src="https://unpkg.com/vis-timeline@latest/standalone/umd/vis-timeline-graph2d.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f8f9fa;
+        }
+
+        nav {
+            background: #212529;
+            padding: 12px 20px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+            nav a {
+                color: white;
+                font-weight: bold;
+                text-decoration: none;
+                margin-right: 15px;
+            }
+
+            nav button {
+                background: #343a40;
+                color: white;
+                border: 1px solid #495057;
+                padding: 6px 14px;
+                border-radius: 4px;
+                cursor: pointer;
+            }
+
+                nav button.active {
+                    background: #0d6efd;
+                    border-color: #0d6efd;
+                }
+
+        .page-section {
+            display: none;
+            background: white;
+            padding: 20px;
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+            .page-section.active {
+                display: block;
+            }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 8px 12px;
+            text-align: left;
+        }
+
+        th {
+            background: #e9ecef;
+        }
+
+            th.sortable {
+                cursor: pointer;
+            }
+
+        .table-danger {
+            background-color: #f8d7da !important;
+        }
+
+        input, select, button {
+            padding: 6px 10px;
+            margin: 4px 2px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+        }
+
+        .btn-primary {
+            background: #0d6efd;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .btn-success {
+            background: #198754;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .alert {
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 12px;
+            background: #cff4fc;
+            border: 1px solid #b6effb;
+        }
+
+        #timeline-container {
+            margin-top: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            background: #fff;
+        }
+
+        .vis-item.vis-item-normal {
+            background-color: #d1e7dd;
+            border-color: #0f5132;
+            color: #0f5132;
+            font-size: 12px;
+        }
+
+        .vis-item.vis-item-overdue {
+            background-color: #f8d7da;
+            border-color: #842029;
+            color: #842029;
+            font-weight: bold;
+            font-size: 12px;
+        }
+    </style>
+
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+    <div class="container">
+        <a class="navbar-brand" href="#">Планировщик производства</a>
+        <div class="navbar-nav">
+            <button class="nav-link btn btn-link active" onclick="showTab('resources', this)">Ресурсы</button>
+            <button class="nav-link btn btn-link" onclick="showTab('orders', this)">Заказы</button>
+            <button class="nav-link btn btn-link" onclick="showTab('processes', this)">Техпроцессы</button>
+            <button class="nav-link btn btn-link" onclick="showTab('planning', this)">Планирование</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+
+    <!-- 1. СТРАНИЦА РЕСУРСОВ -->
+    <div id="tab-resources" class="page-section active">
+        <h3>Управление ресурсами (Сотрудники и станки)</h3>
+        <div class="card p-3 mb-3">
+            <form id="form-resource" class="row g-3" onsubmit="addResource(event)">
+                <div class="col-md-5">
+                    <input type="text" id="res-name" class="form-control" placeholder="Название (например, Станок ЧПУ-1 или Иванов И.И.)" required>
+                </div>
+                <div class="col-md-4">
+                    <select id="res-type" class="form-select" required>
+                        <option value="machine">Станок</option>
+                        <option value="employee">Сотрудник</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary w-100">Добавить ресурс</button>
+                </div>
+            </form>
+        </div>
+        <table class="table table-bordered bg-white">
+            <thead class="table-light">
+                <tr><th>ID</th><th>Наименование</th><th>Тип</th><th>Действие</th></tr>
+            </thead>
+            <tbody id="table-resources"></tbody>
+        </table>
+    </div>
+
+    <!-- 2. СТРАНИЦА ЗАКАЗОВ -->
+    <div id="tab-orders" class="page-section">
+        <h3>Управление заказами</h3>
+        <div class="card p-3 mb-3">
+            <h6>Добавить новый заказ</h6>
+            <form id="form-order" class="row g-2" onsubmit="addOrder(event)">
+                <div class="col-md-3">
+                    <label class="form-label small">Изделие (техпроцесс)</label>
+                    <select id="ord-product" class="form-select" required></select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Количество</label>
+                    <input type="number" id="ord-qty" class="form-control" min="1" value="1" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Дата старта</label>
+                    <input type="datetime-local" id="ord-start" class="form-control" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Дедлайн</label>
+                    <input type="datetime-local" id="ord-deadline" class="form-control" required>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small">Штраф</label>
+                    <input type="number" id="ord-fine" class="form-control" min="0" step="0.1" value="100" required>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small">Вес (1-5)</label>
+                    <input type="number" id="ord-weight" class="form-control" min="1" max="5" step="0.5" value="1" required>
+                </div>
+                <div class="col-md-1 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">+</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Блок импорта CSV -->
+        <div class="card p-3 mb-3">
+            <h6>Импорт заказов из CSV</h6>
+            <div class="row g-2 align-items-center">
+                <div class="col-md-6">
+                    <input type="file" id="csv-file" class="form-control" accept=".csv">
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-secondary w-100" onclick="importCSV()">Загрузить файл</button>
+                </div>
+            </div>
+            <div id="import-result" class="mt-2"></div>
+        </div>
+
+        <table class="table table-bordered bg-white">
+            <thead class="table-light">
+                <tr><th>ID</th><th>ID Изделия</th><th>Старт</th><th>Дедлайн</th><th>Штраф</th><th>Вес</th><th>Действие</th></tr>
+            </thead>
+            <tbody id="table-orders"></tbody>
+        </table>
+    </div>
+
+    <!-- 3. СТРАНИЦА ТЕХПРОЦЕССОВ -->
+    <div id="tab-processes" class="page-section">
+        <h3>Техпроцессы и изделия</h3>
+        <div class="card p-3 mb-3">
+            <form id="form-process" class="row g-3" onsubmit="addProcess(event)">
+                <div class="col-md-4">
+                    <label class="form-label small">Название изделия</label>
+                    <input type="text" id="proc-name" class="form-control" placeholder="Например, Вал приводной" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small">Операции по порядку (формат: Название:Часы, Название:Часы)</label>
+                    <input type="text" id="proc-ops" class="form-control" placeholder="Токарная:2, Фрезерная:3, Контроль:1" required>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">Добавить</button>
+                </div>
+            </form>
+        </div>
+        <table class="table table-bordered bg-white">
+            <thead class="table-light">
+                <tr><th>ID</th><th>Изделие</th><th>Операции (порядок и часы)</th><th>Действие</th></tr>
+            </thead>
+            <tbody id="table-processes"></tbody>
+        </table>
+    </div>
+
+    <!-- 4. СТРАНИЦА ПЛАНИРОВАНИЯ -->
+    <div id="tab-planning" class="page-section">
+        <h3>Расчёт расписания (Имитация отжига)</h3>
+        <div class="card p-3 mb-3">
+            <form id="form-plan" class="row g-3" onsubmit="runPlanning(event)">
+                <div class="col-md-2">
+                    <label class="form-label small">Правило старта</label>
+                    <select id="plan-rule" class="form-select">
+                        <option value="FIFO">FIFO</option>
+                        <option value="EDD">EDD</option>
+                        <option value="SPT">SPT</option>
+                        <option value="LPT">LPT</option>
+                        <option value="WSPT">WSPT</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Нач. температура (T0)</label>
+                    <input type="number" id="plan-temp" class="form-control" min="1" step="any" value="1000" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Охлаждение (alpha)</label>
+                    <input type="number" id="plan-alpha" class="form-control" min="0.01" max="0.999" step="0.001" value="0.95" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Число итераций</label>
+                    <input type="number" id="plan-iter" class="form-control" min="1" value="500" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Лимит времени (сек)</label>
+                    <input type="number" id="plan-time" class="form-control" min="1" value="10" required>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" id="btn-run" class="btn btn-success w-100">Запустить расчёт</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Статистика по расписанию и загрузка ресурсов -->
+        <div id="metrics-panel" class="alert alert-info" style="display:none !important;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div>
+                    <strong>Суммарный штраф:</strong> <span id="m-fine">-</span> руб. |
+                    <strong>Просрочено заказов:</strong> <span id="m-delayed">-</span> |
+                    <strong>Окончание последней операции:</strong> <span id="m-last-end">-</span> |
+                    <strong>Время расчёта:</strong> <span id="m-time">-</span> сек.
+                </div>
+                <a href="/api/schedule/export" class="btn btn-primary" style="text-decoration: none;">Выгрузить CSV</a>
+            </div>
+            <div id="m-utilization" style="margin-top: 10px; font-size: 14px;"></div>
+        </div>
+
+        <!-- Временная шкала расписания (vis.js Timeline) -->
+        <h4 style="margin-top: 20px;">Временная шкала загрузки ресурсов</h4>
+        <p style="font-size: 13px; color: #6c757d; margin-bottom: 5px;">
+            Используйте колесо мыши для масштабирования и перетаскивание для прокрутки. Красным выделены операции просроченных заказов.
+        </p>
+        <div id="timeline-container"></div>
+
+        <table class="table table-bordered bg-white">
+            <thead class="table-light">
+                <tr>
+                    <th class="sortable" onclick="sortSchedule('order_id')">Заказ ↕</th>
+                    <th class="sortable" onclick="sortSchedule('operation_name')">Операция ↕</th>
+                    <th class="sortable" onclick="sortSchedule('employee_name')">Сотрудник ↕</th>
+                    <th class="sortable" onclick="sortSchedule('machine_name')">Станок ↕</th>
+                    <th class="sortable" onclick="sortSchedule('start_time')">Начало ↕</th>
+                    <th class="sortable" onclick="sortSchedule('end_time')">Окончание ↕</th>
+                </tr>
+            </thead>
+            <tbody id="table-schedule"></tbody>
+        </table>
+    </div>
+
+</div>
+
+<script src="/static/script.js"></script>
+</body>
+</html>
